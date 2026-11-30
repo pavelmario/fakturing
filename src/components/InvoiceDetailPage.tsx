@@ -39,7 +39,7 @@ import {
   pickTemplate,
 } from "../lib/invoiceEmail";
 import { copyAddress, invoiceFile, shareInvoice } from "../lib/invoiceShare";
-import { useInvoiceForm } from "../lib/useInvoiceForm";
+import { useInvoiceForm, type InvoiceFormSeed } from "../lib/useInvoiceForm";
 import { DEFAULT_CURRENCY, formatAmount, formatMoney } from "../lib/money";
 import type { BankAccountRow } from "../lib/bankAccounts";
 
@@ -189,33 +189,36 @@ export function InvoiceDetailPage({
     bankAccountRows,
   );
 
-  const form = useInvoiceForm(
-    {
-      clientName: invoice?.clientName ?? "",
-      invoiceNumber: invoice?.invoiceNumber ?? "",
-      issueDate: toDateInput(invoice?.issueDate),
-      paymentDays:
-        invoice?.paymentDays != null ? String(invoice.paymentDays) : "",
-      paymentMethod: invoice?.paymentMethod ?? "bank",
-      purchaseOrderNumber: invoice?.purchaseOrderNumber ?? "",
-      invoicingNote: invoice?.invoicingNote ?? "",
-      btcInvoice: invoice?.btcInvoice === Evolu.sqliteTrue,
-      btcAddress: invoice?.btcAddress ?? "",
-      bankAccountId: invoice?.bankAccountId ?? "",
-      clientId: invoice?.clientId ?? "",
-      currency: invoice?.currency ?? "",
-      items: storedItems.map((item) => ({
-        amount: item.amount != null ? String(item.amount) : "",
-        unit: typeof item.unit === "string" ? item.unit : "",
-        description:
-          typeof item.description === "string" ? item.description : "",
-        unitPrice: item.unitPrice != null ? String(item.unitPrice) : "",
-        vat: item.vat != null ? String(item.vat) : "",
-      })),
-      perUnit: usesQuantity(storedItems),
-    },
-    { isVatPayer, billPerUnitDefault, locale, t },
-  );
+  const formSeed: InvoiceFormSeed = {
+    clientName: invoice?.clientName ?? "",
+    invoiceNumber: invoice?.invoiceNumber ?? "",
+    issueDate: toDateInput(invoice?.issueDate),
+    paymentDays:
+      invoice?.paymentDays != null ? String(invoice.paymentDays) : "",
+    paymentMethod: invoice?.paymentMethod ?? "bank",
+    purchaseOrderNumber: invoice?.purchaseOrderNumber ?? "",
+    invoicingNote: invoice?.invoicingNote ?? "",
+    btcInvoice: invoice?.btcInvoice === Evolu.sqliteTrue,
+    btcAddress: invoice?.btcAddress ?? "",
+    bankAccountId: invoice?.bankAccountId ?? "",
+    clientId: invoice?.clientId ?? "",
+    currency: invoice?.currency ?? "",
+    items: storedItems.map((item) => ({
+      amount: item.amount != null ? String(item.amount) : "",
+      unit: typeof item.unit === "string" ? item.unit : "",
+      description:
+        typeof item.description === "string" ? item.description : "",
+      unitPrice: item.unitPrice != null ? String(item.unitPrice) : "",
+      vat: item.vat != null ? String(item.vat) : "",
+    })),
+    perUnit: usesQuantity(storedItems),
+  };
+  const form = useInvoiceForm(formSeed, {
+    isVatPayer,
+    billPerUnitDefault,
+    locale,
+    t,
+  });
 
   const guard = useUnsavedGuard(isEditing && form.dirty, () => handleSave());
 
@@ -254,8 +257,8 @@ export function InvoiceDetailPage({
     client: invoice.clientName ?? "",
     clientAlias: selectedClientRecord?.fileNameAlias ?? null,
     supplier: profile?.name ?? "",
-    issueDate: invoice.issueDate ? new Date(invoice.issueDate) : null,
-  })
+    issueDate: invoice.issueDate,
+  });
 
   const mempoolBase = (profile?.mempoolUrl ?? "").trim().replace(/\/+$/, "");
   const mempoolUrl =
@@ -296,6 +299,7 @@ export function InvoiceDetailPage({
     }))) {
       return;
     }
+    form.reset(formSeed);
     setNoteOpen(Boolean(invoice.invoicingNote));
     setIsEditing(true);
   };
@@ -308,30 +312,7 @@ export function InvoiceDetailPage({
     }))) {
       return;
     }
-    form.reset({
-      clientName: invoice.clientName ?? "",
-      invoiceNumber: invoice.invoiceNumber ?? "",
-      issueDate: toDateInput(invoice.issueDate),
-      paymentDays:
-        invoice.paymentDays != null ? String(invoice.paymentDays) : "",
-      paymentMethod: invoice.paymentMethod ?? "bank",
-      purchaseOrderNumber: invoice.purchaseOrderNumber ?? "",
-      invoicingNote: invoice.invoicingNote ?? "",
-      btcInvoice: invoice.btcInvoice === Evolu.sqliteTrue,
-      btcAddress: invoice.btcAddress ?? "",
-      bankAccountId: invoice.bankAccountId ?? "",
-      clientId: invoice.clientId ?? "",
-      currency: invoice.currency ?? "",
-      items: storedItems.map((item) => ({
-        amount: item.amount != null ? String(item.amount) : "",
-        unit: typeof item.unit === "string" ? item.unit : "",
-        description:
-          typeof item.description === "string" ? item.description : "",
-        unitPrice: item.unitPrice != null ? String(item.unitPrice) : "",
-        vat: item.vat != null ? String(item.vat) : "",
-      })),
-      perUnit: usesQuantity(storedItems),
-    });
+    form.reset(formSeed);
     setIsEditing(false);
   };
 
