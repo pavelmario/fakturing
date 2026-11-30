@@ -2102,7 +2102,7 @@ export function SettingsPage({
                   number: numberPreview,
                   client: "Alza.cz a.s.",
                   supplier: name,
-                  issueDate: previewDate,
+                  issueDate: previewDate.toISOString(),
                 }),
               })}
             </p>

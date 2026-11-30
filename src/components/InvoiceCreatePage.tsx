@@ -360,7 +360,7 @@ export function InvoiceCreatePage({
     client: String(saved?.clientName ?? ""),
     clientAlias: selectedClientRecord?.fileNameAlias ?? null,
     supplier: profile?.name ?? "",
-    issueDate: saved?.issueDate ? new Date(String(saved.issueDate)) : null,
+    issueDate: saved?.issueDate ? String(saved.issueDate) : null,
   });
   const savedDocument = useInvoicePdfDocument(
     saved ?? {},

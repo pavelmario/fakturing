@@ -23,8 +23,8 @@ export type FileNameParts = {
   /** What the client itself asks to be called in a filename, if anything. */
   clientAlias?: string | null;
   supplier: string;
-  /** The invoice's issue date — date tokens are derived from it. */
-  issueDate?: Date | null;
+  /** The stored ISO issue date. Date tokens use its calendar day. */
+  issueDate?: string | null;
 };
 
 /**
@@ -81,8 +81,6 @@ export const normalizeFileNameTemplate = (
   return stored ?? FILENAME_DEFAULT;
 };
 
-const pad = (value: number) => String(value).padStart(2, "0");
-
 export const buildInvoiceFileName = (
   template: string | null | undefined,
   parts: FileNameParts,
@@ -90,14 +88,14 @@ export const buildInvoiceFileName = (
   /* Normalised here rather than at the call sites: a legacy profile stores a
      preset name, not a template, and one forgotten call exported every PDF
      as "invoice-year-invoice_number.pdf". */
-  const pattern =
+  let pattern =
     normalizeFileNameTemplate(template).trim() || FILENAME_DEFAULT;
-  const date =
-    parts.issueDate && !Number.isNaN(parts.issueDate.getTime())
-      ? parts.issueDate
-      : new Date();
-  const yyyy = String(date.getFullYear());
-  const mmdd = `${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+  const date = parts.issueDate?.match(/^(\d{4})-(\d{2})-(\d{2})(?:T|$)/);
+  if (!date && /\{(?:rok|rrmmdd|rrrrmmdd)\}/i.test(pattern)) {
+    pattern = FILENAME_DEFAULT;
+  }
+  const [, yyyy = "", month = "", day = ""] = date ?? [];
+  const mmdd = `${month}${day}`;
   /* The alias is typed by hand, so it keeps its own shape — "AlzaCZ" was
      capitalised on purpose. Only the derived default is folded down. */
   const alias = parts.clientAlias?.trim();
