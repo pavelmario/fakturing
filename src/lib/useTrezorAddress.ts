@@ -52,12 +52,17 @@ const errorKey = ({ code, message }: ConnectError, fallbackKey: string) => {
     return "invoiceCreate.trezorThpInvalid";
   }
   if (code === "Handshake_Error") {
-    // Every BootstrapError arrives under this one code — popup-blocked is the
-    // only one the user can act on directly, the rest (handshake-timeout,
-    // storage-access-denied, …) mean the channel to Suite Web never opened.
-    return message === "popup-blocked"
-      ? "invoiceCreate.trezorPopupBlocked"
-      : "invoiceCreate.trezorSuiteChannelFailed";
+    // Every BootstrapError arrives under this one code; the rest
+    // (handshake-timeout, iframe-blocked, …) mean the channel to Suite Web
+    // never opened.
+    if (message === "popup-blocked") return "invoiceCreate.trezorPopupBlocked";
+    // Suite Web's iframe asks for unpartitioned storage to reach its popup.
+    // Brave refuses outright, even with Shields down, so there is no setting
+    // to point at: only Suite Desktop or another browser gets past it.
+    if (message === "storage-access-denied") {
+      return "invoiceCreate.trezorStorageAccessDenied";
+    }
+    return "invoiceCreate.trezorSuiteChannelFailed";
   }
   if (
     code === "Transport_Missing" ||
@@ -86,6 +91,39 @@ const isIos = () => {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
   );
 };
+
+/**
+ * Connect opens the Suite Web popup itself and drops the handle when the
+ * bootstrap fails, so the window is left on Suite's own page. That page always
+ * says "The connection timed out", whatever the cause: Connect forwards the
+ * real error while the window is still about:blank, the message is lost, and
+ * the popup times out waiting for it. Watching window.open for the length of
+ * one call gets the handle back, so the window can be closed and the real
+ * cause reported here instead.
+ */
+const watchPopups = () => {
+  const opened: Window[] = [];
+  const original = window.open;
+  const watching: typeof window.open = (...args) => {
+    const popup = original.apply(window, args);
+    if (popup) opened.push(popup);
+    return popup;
+  };
+  window.open = watching;
+  return {
+    closeAll: () => {
+      for (const popup of opened) if (!popup.closed) popup.close();
+    },
+    stop: () => {
+      // Leave a later patch alone; only undo our own.
+      if (window.open === watching) window.open = original;
+    },
+  };
+};
+
+/** The bootstrap failed, so no Suite page will ever answer in that window. */
+const leftDeadPopup = ({ code, message }: ConnectError) =>
+  code === "Handshake_Error" && message !== "popup-blocked";
 
 const manifest = () => {
   const appUrl =
@@ -177,6 +215,7 @@ export const useTrezorAddress = (
       return;
     }
     setIsLoading(true);
+    const popups = watchPopups();
     try {
       const ready = await initConnect();
       if (ready !== true) {
@@ -199,6 +238,7 @@ export const useTrezorAddress = (
 
       if (!result.success) {
         console.error("Trezor selectAccount error", result.error);
+        if (leftDeadPopup(result.error)) popups.closeAll();
         report(result.error);
         return;
       }
@@ -212,8 +252,11 @@ export const useTrezorAddress = (
       onAddress(address);
     } catch (error) {
       console.error("Trezor request failed", error);
-      report(asConnectError(error));
+      const connectError = asConnectError(error);
+      if (leftDeadPopup(connectError)) popups.closeAll();
+      report(connectError);
     } finally {
+      popups.stop();
       setIsLoading(false);
     }
   }, [notify, onAddress, report, t, unsupported]);
